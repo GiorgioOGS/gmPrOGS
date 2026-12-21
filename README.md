@@ -2,7 +2,7 @@
 
 **An open-source extension of gmProcess for rapid ground-motion characterization**
 
-gmPrOGS is an extended and parallelized implementation of [gmProcess](https://code.usgs.gov/ghsc/esi/groundmotion-processing), the open-source ground-motion processing software developed by the U.S. Geological Survey (USGS). It was developed at the Centre for Seismological Research of the National Institute of Oceanography and Applied Geophysics – OGS (Udine, Italy) to support rapid earthquake response in northeastern Italy.
+gmPrOGS is an extended and parallelized implementation of [gmProcess](https://code.usgs.gov/ghsc/esi/groundmotion-processing), the open-source ground-motion processing software developed by the U.S. Geological Survey (USGS). It is designed to support rapid earthquake response by seismic network operators, research institutions and civil protection agencies. It can be adapted to different monitoring infrastructures, networks and operational requirements.
 
 gmPrOGS retains the gmProcess core for data organization, quality control and waveform correction. It adds modules for:
 
@@ -13,27 +13,33 @@ gmPrOGS retains the gmProcess core for data organization, quality control and wa
 - multilevel reporting;
 - dissemination of results through a web portal.
 
+gmPrOGS was developed and is operated at the Centre for Seismological Research of the National Institute of Oceanography and Applied Geophysics – OGS (Udine, Italy). Its operational application in northeastern Italy is the reference case study described below.
+
 > **Status:** the code is being prepared for public release in this repository. The release will include documentation, example configuration files, a reproducible processing example and a basic, customizable version of the web interface.
 
 ---
 
 ## Why gmPrOGS
 
-Dense networks of cost-effective sensors greatly increase the number of records available after an earthquake. These records must be processed within the few minutes required by rapid response.
+Dense networks of cost-effective sensors greatly increase the number of records available after an earthquake. These records must still be retrieved, quality-controlled and processed within the few minutes required by rapid response. As dense networks become more widespread, many seismic network operators face the same need for fast, automated processing and dissemination of ground-motion observations.
 
-In the OGS implementation, gmPrOGS processes data from **634 stations in 16 networks** (about 1900 channels). Of these, **386 are cost-effective MEMS accelerometers** installed in urban areas. With the original sequential gmProcess workflow adopted at OGS, an event recorded by about 300 stations took nearly **one hour** to process. With gmPrOGS, the same event is processed in **5–6 minutes**.
+gmPrOGS addresses this need with:
+
+- station-level parallel processing;
+- integration of heterogeneous data sources;
+- automated products for users with different levels of technical expertise.
 
 ## Main features
 
-- **Station-level parallelization.** Every module whose workload grows with the number of stations runs on several cores. These modules are `assemble`, `process_waveforms`, `export_metrics`, `generate_report`, `generate_maps`, `mapspga`, `stationreport` and `combinedreport`. Parallel execution uses Python's `multiprocessing` and `concurrent.futures`, and stations are handed out to workers in groups so that no worker sits idle.
-- **Heterogeneous data sources.** Data arrive as real-time SeedLink streams and are archived locally as daily miniSEED files. FDSN web services, with StationXML metadata, are used as a fallback.
-- **Magnitude-dependent instrument selection.**
-  - For M < 4.0 the velocimeter is used when its record is valid, and the accelerometer otherwise.
-  - For M ≥ 4.0 the accelerometer is always used.
+- **Station-level parallelization.** Every module whose workload grows with the number of stations runs on several cores. These modules are `assemble`, `process_waveforms`, `export_metrics`, `generate_report`, `generate_maps`, `mapspga`, `stationreport` and `combinedreport`. Parallel execution uses Python’s `multiprocessing` and `concurrent.futures`, and stations are handed out to workers in groups so that no worker sits idle.
+- **Heterogeneous data sources.** gmPrOGS works with any network that provides SeedLink streams or FDSN web services with StationXML metadata, whether permanent or temporary. Real-time streams can be archived locally as daily miniSEED files, with FDSN web services as a fallback.
+- **Magnitude-dependent instrument selection.** At stations with both a velocimeter and an accelerometer, the instrument is chosen according to the magnitude. In the OGS configuration:
+  - for M < 4.0 the velocimeter is used when its record is valid, and the accelerometer otherwise;
+  - for M ≥ 4.0 the accelerometer is always used.
 - **Intensity measures.**
-  - PGA, PGV, and PSA at 0.3, 1.0 and 3.0 s (5% damping), for each component.
-  - Response spectra at 105 periods between 0.01 and 10 s.
-- **Magnitude-dependent distance limits.** These reduce the computational load during seismic sequences:
+  - PGA, PGV and PSA at 0.3, 1.0 and 3.0 s (5% damping) for each component;
+  - response spectra at 105 periods between 0.01 and 10 s.
+- **Magnitude-dependent distance limits.** These reduce the computational load during seismic sequences. In the OGS configuration:
 
   | Magnitude | Maximum epicentral distance |
   |---|---|
@@ -43,22 +49,22 @@ In the OGS implementation, gmPrOGS processes data from **634 stations in 16 netw
   | up to 4.5 | 200 km |
   | above 4.5 | no limit |
 
-- **Comparison with building-code spectra.** Observed spectra are compared with the NTC2018 elastic spectra (Italian building code) at each station site. The life-safety limit state (TR ≈ 475 yr) is used, and the subsoil category is derived from Vs30. This step is implemented in a single module, so it can be adapted to Eurocode 8 or to other national regulations.
+- **Comparison with building-code spectra.** Observed spectra are compared with reference elastic spectra at each station site. The current implementation uses the Italian building code (NTC2018), with the life-safety limit state (TR ≈ 475 yr) and the subsoil category derived from Vs30. This step is implemented in a single module, whose inputs are a hazard grid, a Vs30 map and the spectral shapes of the code. It can therefore be adapted to Eurocode 8 or to other national regulations.
 - **Outputs:**
   - a CSV table with the results for each component;
   - a ShakeMap input file in XML;
   - a JSON file for external applications.
 - **Multilevel reporting.**
   - The event report is a single PDF: a summary map and a PGA-versus-distance plot come first, followed by a table of all stations and one page per station.
-  - Reports limited to selected groups of host stations can also be generated.
+  - Reports limited to selected groups of stations can also be generated, for example for the institutions or companies that host the sensors.
 - **Web portal.** Interactive event and station pages show maps, time histories and response spectra.
 
 ## Workflow
 
 For each earthquake, gmPrOGS runs the following steps:
 
-1. **Trigger.** The OGS automatic location system writes each new or updated solution to a trigger file. Processing starts for every event of magnitude 2.5 or larger.
-2. **Data extraction.** For each station, the waveform window from 60 s before to 100 s after the origin time is extracted from the local real-time archive. Only stations inside the OGS area are used; for M ≥ 4.0 the area is extended by 100 km.
+1. **Trigger.** An automatic location system writes each new or updated solution to a trigger file. Processing starts for every event above a magnitude threshold (M 2.5 in the OGS configuration).
+2. **Data extraction.** For each station, a waveform window is extracted from the local real-time archive: from 60 s before to 100 s after the origin time in the OGS configuration. Only stations inside a user-defined area are used. In the OGS configuration, the area is extended by 100 km for M ≥ 4.0.
 3. **assemble** ★. The data, metadata and event parameters are organized into the workspace file.
 4. **process_waveforms** ★. Quality checks are run, the instrument response is removed and the waveforms are corrected.
 5. **export_metrics** ★. The intensity measures are computed and exported as CSV, ShakeMap XML and JSON.
@@ -69,22 +75,36 @@ For each earthquake, gmPrOGS runs the following steps:
 
 ★ = parallelized over stations.
 
-The ground-motion parameters and the ShakeMap input files are written immediately after waveform processing, before maps and reports are generated. For events with about 300 stations they are ready within about 2–4 minutes from the start of processing.
+The ground-motion parameters and the ShakeMap input files are written immediately after waveform processing, before maps and reports are generated, so they are available well before the end of the whole chain.
 
-## Performance
+## Adapting gmPrOGS to other networks
 
-These figures come from the OGS operational setup: a virtual machine with 24 cores and 64 GB RAM, with 22 worker processes.
+gmPrOGS is modular: each step of the chain is performed by a separate module, so individual components can be replaced or extended without changing the rest of the system. Users can:
+
+- **add their own networks**, permanent or temporary, including those deployed during seismic sequences, through SeedLink or FDSN web services;
+- **set their own parameters**, such as the magnitude threshold, the monitored area, the time window, the distance limits and the instrument-selection rule;
+- **replace the reference spectra** with those of Eurocode 8 or of another national regulation, by changing the hazard grid, the Vs30 map and the spectral shapes;
+- **tailor the products** to different users, such as regional authorities, infrastructure and utility operators, and the scientific community;
+- **adopt the whole workflow or reuse individual modules** within their own processing systems.
+
+## Case study: OGS, northeastern Italy
+
+In the OGS application, gmPrOGS processes data from **634 stations in 16 networks** (about 1900 channels). The area covers northeastern Italy and the neighbouring border regions of Austria, Slovenia and Croatia. Of these stations, **386 are cost-effective MEMS accelerometers** installed in urban areas.
+
+The system runs on a virtual machine with 24 cores and 64 GB RAM, with 22 worker processes:
 
 | Event size | gmProcess (sequential) | gmPrOGS |
 |---|---|---|
 | ~300 stations | ~1 h | 5–6 min |
 | All 634 stations (M > 4.5) | – | < 10 min |
 
+For events with about 300 stations, the ShakeMap input files are ready within about 2–4 minutes from the start of processing.
+
 ## Requirements
 
 - Python 3
 - [gmProcess](https://code.usgs.gov/ghsc/esi/groundmotion-processing) and its dependencies ([ObsPy](https://www.obspy.org), NumPy, pandas, Matplotlib)
-- For the NTC2018 comparison: the NTC2018 hazard grid (Annex B of the 2008 code) and a Vs30 map (in the OGS application, Mori et al., 2020)
+- For the comparison with building-code spectra: a seismic hazard grid and a Vs30 map for the study area. The OGS application uses the NTC2018 hazard grid (Annex B of the 2008 code) and the Vs30 map of Italy by Mori et al. (2020).
 
 Detailed installation instructions will be provided with the code release.
 
@@ -109,5 +129,5 @@ gmPrOGS is distributed under the BSD 3-Clause License (see [LICENSE](LICENSE)). 
 
 ## Contact
 
-Giorgio Capotosti – gcapotosti@ogs.it 
+Giorgio Capotosti – gcapotosti@ogs.it  
 National Institute of Oceanography and Applied Geophysics – OGS, Centre for Seismological Research, Via Treviso 55, 33100 Udine, Italy
